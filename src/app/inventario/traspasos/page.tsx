@@ -49,7 +49,7 @@ type Datos = {
 const field =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900";
 const button =
-  "rounded-lg bg-brand-gold px-4 py-2 text-sm font-semibold text-brand-text transition hover:bg-[#d7b876] disabled:opacity-50";
+  "rounded-lg bg-gradient-to-r from-[#d4af37] via-brand-gold to-[#b89146] px-4 py-2 text-sm font-semibold text-brand-gold-text border border-[#c6a15b] shadow-xs transition hover:brightness-105 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold disabled:opacity-50";
 
 export default function TraspasosPage() {
   const [datos, setDatos] = useState<Datos | null>(null);

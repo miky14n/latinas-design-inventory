@@ -29,21 +29,21 @@ export default function SignIn() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-cream via-brand-primary to-brand-cream p-6">
-      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-brand-gold/40 bg-white p-8 shadow-lg shadow-brand-gold/10">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-cream via-brand-pink-light to-brand-primary/35 p-6">
+      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-brand-gold/30 bg-white p-8 shadow-lg shadow-brand-gold/10">
         <Image src="/Logo.png" alt="Latina's Design" width={140} height={128} className="mx-auto h-28 w-auto object-contain" priority />
-        <h1 className="text-center font-serif text-3xl text-brand-text">Iniciar sesión</h1>
+        <h1 className="text-center text-2xl font-bold tracking-tight text-zinc-950">Iniciar sesión</h1>
         <label className="flex flex-col gap-1 text-sm text-zinc-700">Correo
-          <input name="email" type="email" required autoComplete="email" className="rounded border border-zinc-300 p-2" />
+          <input name="email" type="email" required autoComplete="email" className="rounded-lg border border-zinc-300 p-2.5 text-sm focus:border-brand-gold focus:outline-none focus:ring-1 focus:ring-brand-gold" />
         </label>
         <label className="flex flex-col gap-1 text-sm text-zinc-700">Contraseña
-          <input name="password" type="password" required autoComplete="current-password" className="rounded border border-zinc-300 p-2" />
+          <input name="password" type="password" required autoComplete="current-password" className="rounded-lg border border-zinc-300 p-2.5 text-sm focus:border-brand-gold focus:outline-none focus:ring-1 focus:ring-brand-gold" />
         </label>
-        <Link href="/auth/forgot-password" className="self-end text-sm font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900">
+        <Link href="/auth/forgot-password" className="self-end text-sm font-medium text-zinc-700 underline-offset-4 hover:text-brand-pink-dark hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
           ¿Olvidaste tu contraseña?
         </Link>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button disabled={pending} className="rounded-xl bg-brand-gold px-4 py-3 font-semibold text-brand-text transition hover:bg-[#d7b876] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold-dark focus-visible:ring-offset-2 disabled:opacity-50">{pending ? "Ingresando..." : "Ingresar"}</button>
+        <button disabled={pending} className="rounded-xl bg-gradient-to-r from-[#d4af37] via-brand-gold to-[#b89146] px-4 py-3 font-semibold text-brand-gold-text border border-[#c6a15b] shadow-sm transition hover:brightness-105 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2 disabled:opacity-50">{pending ? "Ingresando..." : "Ingresar"}</button>
       </form>
     </main>
   );

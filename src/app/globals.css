@@ -1,30 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f5f0e8;
-  --foreground: #2c2023;
+  --background: #f8f4ee;
+  --foreground: #2d2325;
 }
 
 @theme inline {
   --color-brand-primary: #f4dce5;
+  --color-brand-pink: #f4dce5;
+  --color-brand-pink-light: #fdf5f8;
+  --color-brand-pink-dark: #5a2538;
+  --color-brand-cream: #f5f0e8;
+  --color-brand-cream-light: #fcfaf7;
+  --color-brand-cream-dark: #e6ded1;
+  --color-brand-gold: #c6a15b;
+  --color-brand-gold-light: #e4c88e;
+  --color-brand-gold-dark: #8c6a23;
+  --color-brand-gold-text: #2a180b;
   --color-brand-neutral: #e8e8e8;
   --color-brand-white: #ffffff;
-  --color-brand-cream: #f5f0e8;
-  --color-brand-gold: #c6a15b;
-  --color-brand-text: #2c2023;
-  --color-brand-gold-dark: #77551e;
-  --color-brand-gold-hover: #5d4016;
-  --color-zinc-50: #f5f0e8;
-  --color-zinc-100: #f8e9ed;
-  --color-zinc-200: #e8dadd;
-  --color-zinc-300: #d6c4c5;
-  --color-zinc-400: #ab9494;
-  --color-zinc-500: #75605d;
-  --color-zinc-600: #655150;
-  --color-zinc-700: #503c3c;
-  --color-zinc-800: #3d2a2e;
-  --color-zinc-900: #2c2023;
-  --color-zinc-950: #201619;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
