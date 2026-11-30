@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { authClient } from "@/lib/auth-client";
 
 const NAV_ITEMS = [
   { label: "Inicio", href: "/", active: (pathname: string) => pathname === "/" },
@@ -22,7 +23,6 @@ export function Navbar({ canManageUsers = false }: { canManageUsers?: boolean })
   const [cerrando, setCerrando] = useState(false);
   const [error, setError] = useState("");
   const pathname = usePathname();
-  const router = useRouter();
   const navItems = canManageUsers
     ? [...NAV_ITEMS, { label: "Usuarios", href: "/admin/usuarios", active: (path: string) => path.startsWith("/admin/usuarios") }]
     : NAV_ITEMS;
@@ -30,13 +30,13 @@ export function Navbar({ canManageUsers = false }: { canManageUsers?: boolean })
   if (pathname.startsWith("/auth/")) return null;
 
   async function cerrarSesion() {
+    if (cerrando) return;
     setCerrando(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/sign-out", { method: "POST" });
-      if (!response.ok) throw new Error();
-      router.replace("/auth/sign-in");
-      router.refresh();
+      const { error } = await authClient.signOut();
+      if (error) throw error;
+      window.location.replace("/auth/sign-in");
     } catch {
       setError("No se pudo cerrar la sesión. Inténtalo de nuevo.");
       setCerrando(false);
