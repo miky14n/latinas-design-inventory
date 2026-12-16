@@ -15,7 +15,8 @@ export async function POST(request: Request) {
       if (error || !data?.user?.id) return NextResponse.json({ error: "Inicia sesión." }, { status: 401 });
       const modalidad = texto(body.modalidad, 20);
       if (!["TIEMPO_REAL", "CONSULTAS", "WEBRTC"].includes(modalidad)) throw new EscaneoError("Modalidad inválida.");
-      const sesion = await withDatabaseTransaction(db => crear(db, data.user.id, modalidad));
+      if (body.multiples !== undefined && typeof body.multiples !== "boolean") throw new EscaneoError("Modo de escaneo inválido.");
+      const sesion = await withDatabaseTransaction(db => crear(db, data.user.id, modalidad, body.multiples === true));
       const origen = new URL(request.url);
       let direccionRed: string | null = null;
       if (["localhost", "127.0.0.1", "[::1]"].includes(origen.hostname)) {
@@ -42,17 +43,22 @@ export async function POST(request: Request) {
     return await withDatabaseTransaction(async db => {
       const sesion = lado === "CELULAR" ? await movil(db, id, token) : await propietario(db, usuario, id);
       if (accion === "consultar") {
+        if (sesion.multiples && sesion.estado !== "COMPLETADA") await db.query("UPDATE sesion_escaneo SET expira_en=now()+interval '5 minutes' WHERE id=$1", [id]);
         const mensajes = await consultarMensajes(db, id, cursor(body.cursor), lado);
-        return NextResponse.json({ modalidad: sesion.modalidad, mensajes });
+        return NextResponse.json({ modalidad: sesion.modalidad, multiples: sesion.multiples, estado: sesion.estado, mensajes });
       }
       if (accion === "cerrar" && lado === "COMPUTADORA") {
         await cerrar(db, id);
         return NextResponse.json({ ok: true });
       }
+      if (accion === "finalizar" && lado === "CELULAR" && sesion.multiples) {
+        await db.query("UPDATE sesion_escaneo SET estado='COMPLETADA',cerrada_en=now() WHERE id=$1", [id]);
+        return NextResponse.json({ ok: true });
+      }
       if (accion === "enviar") {
         if (sesion.estado === "COMPLETADA") throw new EscaneoError("La sesión ya terminó.");
         const datos = mensaje(sesion.modalidad, lado, body.tipo, body.contenido);
-        await guardarMensaje(db, id, lado, datos.tipo, datos.contenido);
+        await guardarMensaje(db, id, lado, datos.tipo, datos.contenido, sesion.multiples);
         return NextResponse.json({ ok: true });
       }
       throw new EscaneoError("Solicitud inválida.");

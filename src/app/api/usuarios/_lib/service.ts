@@ -2,12 +2,26 @@ import "server-only";
 import { UsuarioError } from "./errors";
 import {
   currentUserId,
+  currentUser,
   createIdentity,
   requestPasswordReset,
   revokeIdentitySessions,
   updateIdentityName,
 } from "./identity";
-import { withUserManager, type UsuarioQueries } from "./repository";
+import { findOwnProfile, withUserManager, type UsuarioQueries } from "./repository";
+
+export async function getCurrentProfile() {
+  const user = await currentUser();
+  if (!user) return null;
+  const profile = await findOwnProfile(user.id);
+  return {
+    nombre: user.name || "Usuario",
+    correo: user.email,
+    rol: profile?.rol_nombre ?? null,
+    tienda: profile?.tienda_nombre ?? null,
+    canManageUsers: profile !== null && ["DUENA", "SUPERUSUARIO"].includes(profile.rol_codigo),
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

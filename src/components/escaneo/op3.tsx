@@ -13,6 +13,7 @@ function ConexionWebRTC({
   onScan,
   setEstado,
   setError,
+  multiples,
 }: DatosConexionEscaneo) {
   const onScanRef = useRef(onScan);
   useEffect(() => {
@@ -38,7 +39,7 @@ function ConexionWebRTC({
         event.data.length > 0 &&
         event.data.length <= 512
       ) {
-        activo = false;
+        if (!multiples) activo = false;
         onScanRef.current(event.data);
       }
     };
@@ -116,19 +117,21 @@ function ConexionWebRTC({
       clearTimeout(timer);
       peer.close();
     };
-  }, [sesionId, setEstado, setError]);
+  }, [sesionId, setEstado, setError, multiples]);
   return null;
 }
 
 export function EscanerOP3({
   onScan,
   onClose,
+  multiples = false,
 }: {
   onScan: (codigo: string) => void;
   onClose: () => void;
+  multiples?: boolean;
 }) {
   return (
-    <ConexionEscaneo modalidad="WEBRTC" onScan={onScan} onClose={onClose}>
+    <ConexionEscaneo modalidad="WEBRTC" onScan={onScan} onClose={onClose} multiples={multiples}>
       {(datos) => <ConexionWebRTC {...datos} />}
     </ConexionEscaneo>
   );

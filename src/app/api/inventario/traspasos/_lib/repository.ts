@@ -16,7 +16,7 @@ export async function conAcceso<T>(user: string, run: (db: PoolClient, acceso: A
     return run(db, access.rows[0]);
   });
 }
-export async function consultar(db: PoolClient, acceso: Acceso, origen: string | null, buscar: string) {
+export async function consultar(db: PoolClient, acceso: Acceso, origen: string | null, buscar: string, exacto = false) {
   if (origen && !acceso.global && origen !== acceso.almacen_id) throw new TraspasoError("PERMISO", "Solo puedes consultar el stock de tu tienda.");
   const almacenes = await db.query(`SELECT a.id::text, coalesce(t.nombre,a.nombre) AS nombre FROM almacen a LEFT JOIN tienda t ON t.id=a.tienda_id WHERE a.activo AND (a.tienda_id IS NULL OR t.activo) ORDER BY nombre`);
   const documentos = await db.query(`SELECT d.id::text,d.numero,d.registrado_en,d.recibido_en,d.motivo,coalesce(toi.nombre,ao.nombre) AS origen,coalesce(td.nombre,ad.nombre) AS destino,
@@ -27,7 +27,7 @@ export async function consultar(db: PoolClient, acceso: Acceso, origen: string |
     FROM documento_inventario d JOIN almacen ao ON ao.id=d.almacen_id JOIN almacen ad ON ad.id=d.almacen_destino_id LEFT JOIN tienda toi ON toi.id=ao.tienda_id LEFT JOIN tienda td ON td.id=ad.tienda_id
     JOIN movimiento_stock m ON m.documento_id=d.id AND m.cantidad_delta<0 JOIN variante v ON v.id=m.variante_id JOIN producto p ON p.id=v.producto_id JOIN talla t ON t.id=v.talla_id JOIN color c ON c.id=v.color_id
     WHERE d.tipo='TRASPASO' AND ($1::boolean OR ao.tienda_id=$2::bigint OR ad.tienda_id=$2::bigint) GROUP BY d.id,ao.nombre,ad.nombre,ad.tienda_id,toi.nombre,td.nombre ORDER BY d.registrado_en DESC LIMIT 100`, [acceso.global, acceso.tienda_id]);
-  const variantes = origen && /^\d+$/.test(origen) && buscar.trim() ? await db.query(`SELECT v.id::text,p.nombre,p.codigo_interno,t.valor AS talla,c.nombre AS color,s.disponible::integer AS disponible FROM v_stock_disponible s JOIN variante v ON v.id=s.variante_id JOIN producto p ON p.id=v.producto_id JOIN talla t ON t.id=v.talla_id JOIN color c ON c.id=v.color_id WHERE s.almacen_id=$1 AND s.disponible>0 AND v.activo AND p.activo AND (strpos(lower(concat_ws(' ',p.nombre,p.codigo_interno,t.valor,c.nombre)),lower($2))>0 OR EXISTS (SELECT 1 FROM codigo_variante cv WHERE cv.variante_id=v.id AND cv.sustituido_en IS NULL AND strpos(lower(cv.codigo),lower($2))>0)) ORDER BY p.nombre,c.nombre,t.orden LIMIT 30`, [origen,buscar.trim()]) : { rows: [] };
+  const variantes = origen && /^\d+$/.test(origen) && buscar.trim() ? await db.query(`SELECT v.id::text,p.nombre,p.codigo_interno,t.valor AS talla,c.nombre AS color,s.disponible::integer AS disponible FROM v_stock_disponible s JOIN variante v ON v.id=s.variante_id JOIN producto p ON p.id=v.producto_id JOIN talla t ON t.id=v.talla_id JOIN color c ON c.id=v.color_id WHERE s.almacen_id=$1 AND s.disponible>0 AND v.activo AND p.activo AND (($3::boolean = false AND strpos(lower(concat_ws(' ',p.nombre,p.codigo_interno,t.valor,c.nombre)),lower($2))>0) OR EXISTS (SELECT 1 FROM codigo_variante cv WHERE cv.variante_id=v.id AND cv.sustituido_en IS NULL AND (CASE WHEN $3::boolean THEN cv.codigo=$2 ELSE strpos(lower(cv.codigo),lower($2))>0 END))) ORDER BY p.nombre,c.nombre,t.orden LIMIT 30`, [origen,buscar.trim(),exacto]) : { rows: [] };
   return { almacenes: almacenes.rows, documentos: documentos.rows, variantes: variantes.rows, acceso: { global: acceso.global, almacen_id: acceso.almacen_id } };
 }
 export async function enviar(db: PoolClient, acceso: Acceso, envio: ReturnType<typeof leerEnvio>) {

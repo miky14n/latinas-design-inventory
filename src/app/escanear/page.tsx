@@ -6,7 +6,7 @@ import {
   FormatException,
   NotFoundException,
 } from "@zxing/library";
-import { crearLectorCodigos, restriccionesCamara } from "@/components/escaneo/camara";
+import { AvisoEscaneo, crearLectorCodigos, restriccionesCamara, useConfirmacionEscaneo } from "@/components/escaneo/camara";
 import { useEffect, useRef, useState } from "react";
 
 type Mensaje = { id: string; tipo: string; contenido: Record<string, string> };
@@ -19,10 +19,15 @@ export default function Escanear() {
   const credenciales = useRef({ id: "", token: "" });
   const montado = useRef(false);
   const iniciando = useRef(false);
+  const bloqueado = useRef(false);
+  const finalizada = useRef(false);
   const [modalidad, setModalidad] = useState("");
   const [mensaje, setMensaje] = useState("Conectando…");
   const [abriendo, setAbriendo] = useState(false);
   const [conectado, setConectado] = useState(false);
+  const [multiples, setMultiples] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const confirmacion = useConfirmacionEscaneo();
 
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
@@ -48,10 +53,13 @@ export default function Escanear() {
     async function consultar() {
       try {
         const result = await enviar({ accion: "consultar", cursor });
-        if (!activo) return;
+        if (!activo || finalizada.current) return;
         setModalidad(result.modalidad);
+        setMultiples(result.multiples === true);
         if (result.modalidad !== "WEBRTC") {
-          setMensaje("Listo para escanear.");
+          if (cursor === "0") setMensaje("Listo para escanear.");
+          cursor = "1";
+          timer = setTimeout(consultar, 2500);
           return;
         }
         if (!peer.current) {
@@ -106,8 +114,12 @@ export default function Escanear() {
         }
         timer = setTimeout(consultar, 800);
       } catch (e) {
-        if (activo)
+        if (activo && !finalizada.current) {
+          scanner.current?.stop();
+          scanner.current = null;
+          setModalidad("");
           setMensaje(e instanceof Error ? e.message : "No se pudo conectar.");
+        }
       }
     }
     void consultar();
@@ -154,12 +166,21 @@ export default function Escanear() {
               );
             return;
           }
-          if (!resultado || leido) return;
+          if (!resultado || (!multiples && leido)) return;
+          const codigo = resultado.getText();
+          if (bloqueado.current) {
+            if (multiples) confirmacion.aceptar(codigo);
+            return;
+          }
+          if (multiples && !confirmacion.aceptar(codigo)) return;
           leido = true;
-          controles.stop();
-          scanner.current = null;
+          bloqueado.current = true;
+          if (montado.current) setEnviando(true);
+          if (!multiples) {
+            controles.stop();
+            scanner.current = null;
+          }
           try {
-            const codigo = resultado.getText();
             if (modalidad === "WEBRTC") {
               if (canal.current?.readyState !== "open")
                 throw new Error("La computadora aún no está conectada.");
@@ -182,18 +203,25 @@ export default function Escanear() {
                 );
             }
             if (montado.current) {
-              setMensaje("Código enviado a la computadora.");
-              setModalidad("");
+              setMensaje(multiples ? "Listo para escanear." : "Código enviado a la computadora.");
+              if (multiples) confirmacion.confirmar();
+              else {
+                finalizada.current = true;
+                setModalidad("");
+              }
             }
           } catch (e) {
             if (montado.current)
               setMensaje(
                 e instanceof Error ? e.message : "No se pudo enviar el código.",
               );
+          } finally {
+            if (multiples) bloqueado.current = false;
+            if (montado.current) setEnviando(false);
           }
         },
       );
-      if (montado.current && !leido) scanner.current = controlesCamara;
+      if (montado.current && (!leido || multiples)) scanner.current = controlesCamara;
       else controlesCamara.stop();
     } catch {
       if (montado.current)
@@ -201,6 +229,28 @@ export default function Escanear() {
     } finally {
       iniciando.current = false;
       if (montado.current) setAbriendo(false);
+    }
+  }
+
+  async function finalizar() {
+    if (enviando) return;
+    setEnviando(true);
+    try {
+      const res = await fetch("/api/escaneo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...credenciales.current, lado: "CELULAR", accion: "finalizar" }),
+      });
+      if (!res.ok) throw new Error("No se pudo finalizar la sesión. Inténtalo nuevamente.");
+      finalizada.current = true;
+      scanner.current?.stop();
+      scanner.current = null;
+      setModalidad("");
+      setMensaje("Escaneo finalizado.");
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo finalizar el escaneo.");
+    } finally {
+      setEnviando(false);
     }
   }
 
@@ -214,8 +264,9 @@ export default function Escanear() {
         ref={video}
         muted
         playsInline
-        className="aspect-video w-full rounded-xl bg-zinc-950 object-contain"
+        className="aspect-[3/4] max-h-[65dvh] w-full rounded-xl bg-zinc-950 object-cover sm:aspect-video sm:max-h-none sm:object-contain"
       />
+      {confirmacion.visible && <AvisoEscaneo onClose={confirmacion.cerrar} />}
       {modalidad && (
         <button
           type="button"
@@ -226,6 +277,7 @@ export default function Escanear() {
           Abrir cámara
         </button>
       )}
+      {modalidad && multiples && <button type="button" onClick={finalizar} disabled={enviando || abriendo} className="ml-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50">Finalizar</button>}
     </main>
   );
 }

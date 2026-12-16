@@ -13,17 +13,17 @@ export function conAccesoCentral<T>(usuario: string, operacion: (db: PoolClient)
   });
 }
 
-export async function consultar(db: PoolClient, buscar: string | null) {
+export async function consultar(db: PoolClient, buscar: string | null, exacto = false) {
   if (buscar === null) {
     return (await db.query("SELECT id::text, nombre, tipo FROM origen_mercaderia WHERE activo ORDER BY nombre, id")).rows;
   }
   return (await db.query(`SELECT v.id::text, p.nombre, p.codigo_interno, t.valor AS talla, c.nombre AS color
     FROM variante v JOIN producto p ON p.id=v.producto_id JOIN talla t ON t.id=v.talla_id
     JOIN color c ON c.id=v.color_id WHERE v.activo AND p.activo AND
-    (strpos(lower(concat_ws(' ',p.nombre,p.codigo_interno,t.valor,c.nombre)),lower($1))>0 OR EXISTS
+    (($2::boolean = false AND strpos(lower(concat_ws(' ',p.nombre,p.codigo_interno,t.valor,c.nombre)),lower($1))>0) OR EXISTS
       (SELECT 1 FROM codigo_variante cv WHERE cv.variante_id=v.id AND cv.sustituido_en IS NULL
-       AND strpos(lower(cv.codigo),lower($1))>0))
-    ORDER BY p.nombre,c.nombre,t.orden,v.id LIMIT 30`, [buscar])).rows;
+       AND (CASE WHEN $2::boolean THEN cv.codigo = $1 ELSE strpos(lower(cv.codigo),lower($1))>0 END)))
+    ORDER BY p.nombre,c.nombre,t.orden,v.id LIMIT 30`, [buscar, exacto])).rows;
 }
 
 export async function registrar(db: PoolClient, ingreso: ReturnType<typeof leerIngreso>) {

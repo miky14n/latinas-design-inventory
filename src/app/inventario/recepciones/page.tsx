@@ -54,6 +54,9 @@ export default function Recepciones() {
   const [buscar, setBuscar] = useState("");
   const [escaneando, setEscaneando] = useState(false);
   const [opcionEscaner, setOpcionEscaner] = useState<1 | 2 | 3 | null>(null);
+  const [multiples, setMultiples] = useState(false);
+  const [lecturasPendientes, setLecturasPendientes] = useState(0);
+  const lecturas = useRef<Promise<void>>(Promise.resolve());
   const [resultados, setResultados] = useState<Variante[]>([]);
   const [estadoBusqueda, setEstadoBusqueda] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
@@ -70,6 +73,36 @@ export default function Recepciones() {
       : opcionEscaner === 2
         ? EscanerOP2
         : EscanerOP3;
+
+  function recibirCodigo(codigo: string) {
+    if (!multiples) {
+      setBuscar(codigo);
+      setResultados([]);
+      setEstadoBusqueda("Buscando…");
+      setEscaneando(false);
+      setOpcionEscaner(null);
+      return;
+    }
+    setLecturasPendientes((n) => n + 1);
+    lecturas.current = lecturas.current.then(async () => {
+      try {
+        const items = await datos<Variante[]>(api + "?codigo=" + encodeURIComponent(codigo), router);
+        if (items.length !== 1) {
+          setEstadoBusqueda(`No se encontró una variante para el código ${codigo}.`);
+          return;
+        }
+        const variante = items[0];
+        setLineas((prev) => prev.some((item) => item.id === variante.id)
+          ? prev.map((item) => item.id === variante.id ? { ...item, cantidad: String(Number(item.cantidad || 0) + 1) } : item)
+          : [...prev, { ...variante, cantidad: "1" }]);
+        setEstadoBusqueda(`Agregado: ${descripcion(variante)}.`);
+      } catch (e) {
+        setEstadoBusqueda(e instanceof Error ? e.message : "No se pudo agregar el producto.");
+      } finally {
+        setLecturasPendientes((n) => n - 1);
+      }
+    });
+  }
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -182,7 +215,7 @@ export default function Recepciones() {
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (fase === "editar" && origen && lineas.length) {
+            if (fase === "editar" && origen && lineas.length && !escaneando && opcionEscaner === null && !lecturasPendientes) {
               clave.current = crypto.randomUUID();
               setError("");
               setFase("revisar");
@@ -236,15 +269,15 @@ export default function Recepciones() {
                     }}
                   />
                 </label>
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={multiples} disabled={escaneando || opcionEscaner !== null} onChange={(event) => setMultiples(event.target.checked)} />
+                  Escanear varios productos
+                </label>
                 {escaneando ? (
                   <CamaraEscaneo
                     onClose={() => setEscaneando(false)}
-                    onScan={(codigo) => {
-                      setBuscar(codigo);
-                      setResultados([]);
-                      setEstadoBusqueda("Buscando…");
-                      setEscaneando(false);
-                    }}
+                    multiples={multiples}
+                    onScan={recibirCodigo}
                   />
                 ) : (
                   <button
@@ -286,14 +319,11 @@ export default function Recepciones() {
                 {opcionEscaner !== null && (
                   <EscanerSeleccionado
                     onClose={() => setOpcionEscaner(null)}
-                    onScan={(codigo) => {
-                      setBuscar(codigo);
-                      setResultados([]);
-                      setEstadoBusqueda("Buscando…");
-                      setOpcionEscaner(null);
-                    }}
+                    multiples={multiples}
+                    onScan={recibirCodigo}
                   />
                 )}
+                {multiples && estadoBusqueda && <p role="status" className="mt-2 text-sm text-zinc-600">{estadoBusqueda}</p>}
                 {buscar.trim() && (
                   <>
                     <p role="status" className="mt-2 text-sm text-zinc-600">
@@ -408,7 +438,7 @@ export default function Recepciones() {
             )}
             <button
               className={boton}
-              disabled={!origen || !lineas.length || fase === "enviar"}
+              disabled={!origen || !lineas.length || fase === "enviar" || escaneando || opcionEscaner !== null || lecturasPendientes > 0}
             >
               {fase === "editar"
                 ? "Revisar recepción"
