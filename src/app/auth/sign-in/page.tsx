@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -11,8 +11,24 @@ export default function SignIn() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    void authClient.getSession().then(({ data, error }) => {
+      if (active && !error && data?.user) router.replace("/");
+    }).catch(() => {
+      // A failed initial check still lets the user try signing in.
+    });
+    return () => { active = false; };
+  }, [router]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
+    if (!window.isSecureContext) {
+      setError("Abre el sistema mediante HTTPS para iniciar sesión. Si estás en la computadora donde se ejecuta, puedes usar localhost.");
+      return;
+    }
+
     const form = new FormData(event.currentTarget);
     setError("");
     setPending(true);
@@ -21,8 +37,18 @@ export default function SignIn() {
         email: String(form.get("email")),
         password: String(form.get("password")),
       });
-      if (result.error) setError("No se pudo iniciar sesión. Comprueba tus datos.");
-      else { router.push("/"); router.refresh(); }
+      if (result.error) {
+        setError("No se pudo iniciar sesión. Comprueba tus datos.");
+        return;
+      }
+      if (result.data?.redirect) return;
+
+      const { data: session, error: sessionError } = await authClient.getSession();
+      if (sessionError || !session?.user) {
+        setError("No se pudo confirmar la sesión. Inténtalo nuevamente.");
+        return;
+      }
+      router.replace("/");
     } catch {
       setError("No se pudo conectar. Inténtalo nuevamente.");
     } finally { setPending(false); }

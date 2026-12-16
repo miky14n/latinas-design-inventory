@@ -62,6 +62,9 @@ export default function TraspasosPage() {
   const [buscar, setBuscar] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [escaner, setEscaner] = useState<"camara" | "celular" | null>(null);
+  const [multiples, setMultiples] = useState(false);
+  const [lecturasPendientes, setLecturasPendientes] = useState(0);
+  const lecturas = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,6 +77,40 @@ export default function TraspasosPage() {
     lineas: { variante_id: string; buenas: number; danadas: number }[];
   } | null>(null);
   const [reportarDiferencias, setReportarDiferencias] = useState(false);
+
+  function recibirCodigo(codigo: string) {
+    if (!multiples) {
+      setBuscar(codigo);
+      setEscaner(null);
+      return;
+    }
+    const almacen = origenEfectivo;
+    setLecturasPendientes((n) => n + 1);
+    lecturas.current = lecturas.current.then(async () => {
+      try {
+        const params = new URLSearchParams({ origen: almacen, codigo });
+        const res = await fetch(`/api/inventario/traspasos?${params}`);
+        const body: Datos & { error?: string } = await res.json();
+        if (!res.ok) throw new Error(body.error || "No se pudo consultar el producto.");
+        const variante = body.variantes[0];
+        if (body.variantes.length !== 1) {
+          setError(`No se encontró stock disponible para el código ${codigo}.`);
+          return;
+        }
+        setError("");
+        setLineas((prev) => {
+          const actual = prev.find((item) => item.variante_id === variante.id);
+          if (actual) return prev.map((item) => item.variante_id === variante.id ? { ...item, cantidad: item.cantidad + 1, disponible: variante.disponible } : item);
+          return [...prev, { variante_id: variante.id, nombre: variante.nombre, talla: variante.talla, color: variante.color, disponible: variante.disponible, cantidad: 1, buenas: 0, danadas: 0 }];
+        });
+        setAviso(`Leído: ${variante.nombre} · ${variante.color} · ${variante.talla}.`);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "No se pudo agregar el producto.");
+      } finally {
+        setLecturasPendientes((n) => n - 1);
+      }
+    });
+  }
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -215,7 +252,7 @@ export default function TraspasosPage() {
               <select
                 className={`${field} mt-1`}
                 value={origenEfectivo}
-                disabled={!datos || !datos.acceso.global}
+                disabled={!datos || !datos.acceso.global || !!escaner || lecturasPendientes > 0}
                 onChange={(e) => {
                   setOrigen(e.target.value);
                   setDestino("");
@@ -261,6 +298,10 @@ export default function TraspasosPage() {
           </label>
           {origenEfectivo && !busy && !pendiente && (
             <div className="mt-3 space-y-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={multiples} disabled={!!escaner} onChange={(event) => setMultiples(event.target.checked)} />
+                Escanear varios productos
+              </label>
               {!escaner && (
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -282,19 +323,15 @@ export default function TraspasosPage() {
               {escaner === "camara" && (
                 <CamaraEscaneo
                   onClose={() => setEscaner(null)}
-                  onScan={(codigo) => {
-                    setBuscar(codigo);
-                    setEscaner(null);
-                  }}
+                  multiples={multiples}
+                  onScan={recibirCodigo}
                 />
               )}
               {escaner === "celular" && (
                 <EscanerOP2
                   onClose={() => setEscaner(null)}
-                  onScan={(codigo) => {
-                    setBuscar(codigo);
-                    setEscaner(null);
-                  }}
+                  multiples={multiples}
+                  onScan={recibirCodigo}
                 />
               )}
             </div>
@@ -390,6 +427,8 @@ export default function TraspasosPage() {
             type="button"
             disabled={
               busy ||
+              !!escaner ||
+              lecturasPendientes > 0 ||
               !origenEfectivo ||
               !destino ||
               origenEfectivo === destino ||

@@ -9,7 +9,7 @@ async function responder(request: Request) {
   try {
     const { data, error } = await auth.getSession();
     if (error || !data?.user.id) throw new TraspasoError("SESION", "Inicia sesión para continuar.");
-    if (request.method === "GET") { const params = new URL(request.url).searchParams; return NextResponse.json(await conAcceso(data.user.id, (db, acceso) => consultar(db, acceso, params.get("origen"), params.get("buscar") ?? ""))); }
+    if (request.method === "GET") { const params = new URL(request.url).searchParams; return NextResponse.json(await conAcceso(data.user.id, (db, acceso) => consultar(db, acceso, params.get("origen"), params.get("codigo") ?? params.get("buscar") ?? "", params.has("codigo")))); }
     const body: unknown = await request.json().catch(() => null);
     if (request.method === "POST") return NextResponse.json(await conAcceso(data.user.id, (db, acceso) => enviar(db, acceso, leerEnvio(body))));
     await conAcceso(data.user.id, (db, acceso) => recibir(db, acceso, leerRecepcion(body)));

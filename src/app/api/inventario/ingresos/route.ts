@@ -10,8 +10,9 @@ async function responder(request: Request) {
     if (error || !data?.user.id) throw new IngresoError("SESION", "Inicia sesión para continuar.");
     const usuario = data.user.id;
     if (request.method === "GET") {
-      const buscar = new URL(request.url).searchParams.get("buscar");
-      return NextResponse.json(await conAccesoCentral(usuario, db => consultar(db, buscar?.trim() ?? null)));
+      const params = new URL(request.url).searchParams;
+      const buscar = params.get("codigo") ?? params.get("buscar");
+      return NextResponse.json(await conAccesoCentral(usuario, db => consultar(db, buscar?.trim() ?? null, params.has("codigo"))));
     }
     const ingreso = leerIngreso(await request.json().catch(() => null));
     return NextResponse.json(await conAccesoCentral(usuario, db => registrar(db, ingreso)));

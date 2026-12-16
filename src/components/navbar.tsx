@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { authClient } from "@/lib/auth-client";
 
 const NAV_ITEMS = [
   { label: "Inicio", href: "/", active: (pathname: string) => pathname === "/" },
@@ -17,26 +18,49 @@ const NAV_ITEMS = [
   { label: "Traspasos", href: "/inventario/traspasos", active: (pathname: string) => pathname === "/inventario/traspasos" },
 ];
 
-export function Navbar({ canManageUsers = false }: { canManageUsers?: boolean }) {
+type Perfil = { nombre: string; correo: string; rol: string | null; tienda: string | null };
+
+export function Navbar({ canManageUsers = false, perfil = null }: { canManageUsers?: boolean; perfil?: Perfil | null }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const perfilRef = useRef<HTMLDivElement>(null);
+  const botonPerfil = useRef<HTMLButtonElement>(null);
   const [cerrando, setCerrando] = useState(false);
   const [error, setError] = useState("");
   const pathname = usePathname();
-  const router = useRouter();
   const navItems = canManageUsers
     ? [...NAV_ITEMS, { label: "Usuarios", href: "/admin/usuarios", active: (path: string) => path.startsWith("/admin/usuarios") }]
     : NAV_ITEMS;
 
+  useEffect(() => {
+    if (!perfilAbierto) return;
+    function fuera(event: PointerEvent) {
+      if (!perfilRef.current?.contains(event.target as Node)) setPerfilAbierto(false);
+    }
+    function teclado(event: KeyboardEvent) {
+      if (event.key === "Escape" && !cerrando) {
+        setPerfilAbierto(false);
+        botonPerfil.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", teclado);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", teclado);
+    };
+  }, [perfilAbierto, cerrando]);
+
   if (pathname.startsWith("/auth/")) return null;
 
   async function cerrarSesion() {
+    if (cerrando) return;
     setCerrando(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/sign-out", { method: "POST" });
-      if (!response.ok) throw new Error();
-      router.replace("/auth/sign-in");
-      router.refresh();
+      const { error } = await authClient.signOut();
+      if (error) throw error;
+      window.location.replace("/auth/sign-in");
     } catch {
       setError("No se pudo cerrar la sesión. Inténtalo de nuevo.");
       setCerrando(false);
@@ -70,11 +94,32 @@ export function Navbar({ canManageUsers = false }: { canManageUsers?: boolean })
             </details>)}
             {canManageUsers && <Link href="/admin/usuarios" aria-current={pathname.startsWith("/admin/usuarios") ? "page" : undefined} className={`rounded-lg px-3 py-2 text-sm font-medium transition ${pathname.startsWith("/admin/usuarios") ? "bg-brand-primary text-brand-pink-dark font-semibold border border-brand-primary/80 shadow-xs" : "text-zinc-700 hover:bg-brand-pink-light hover:text-brand-pink-dark"}`}>Usuarios</Link>}
           </nav>
-          <button type="button" onClick={cerrarSesion} disabled={cerrando} className="rounded-lg border border-brand-gold/40 bg-white px-3 py-2 text-sm font-medium text-brand-gold-dark transition hover:bg-brand-cream-light hover:border-brand-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold disabled:opacity-50">{cerrando ? "Saliendo…" : "Cerrar sesión"}</button>
+          <div ref={perfilRef} className="relative">
+            <button ref={botonPerfil} type="button" onClick={() => { setPerfilAbierto((open) => !open); setIsOpen(false); }} aria-expanded={perfilAbierto} aria-controls="menu-cuenta" aria-label="Abrir menú de cuenta" className="flex items-center gap-2 rounded-full p-1 text-zinc-700 hover:bg-brand-pink-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
+              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-primary text-sm font-semibold text-brand-pink-dark">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
+              <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">{perfil?.nombre || "Mi cuenta"}</span>
+              <span aria-hidden="true" className="pr-1 text-xs text-brand-gold-dark">▾</span>
+            </button>
+            {perfilAbierto && <div id="menu-cuenta" aria-label="Cuenta" className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-brand-gold/25 bg-white p-2 shadow-lg">
+              <div className="flex items-start gap-3 rounded-lg bg-brand-cream-light p-3">
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-primary text-sm font-semibold text-brand-pink-dark">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-zinc-950">{perfil?.nombre || "Mi cuenta"}</p>
+                  {perfil?.correo && <p className="break-all text-xs text-zinc-600">{perfil.correo}</p>}
+                </div>
+              </div>
+              {(perfil?.rol || perfil?.tienda) && <dl className="space-y-2 px-3 py-3 text-sm">
+                {perfil.rol && <div><dt className="text-xs text-zinc-500">Rol</dt><dd className="text-zinc-800">{perfil.rol}</dd></div>}
+                {perfil.tienda && <div><dt className="text-xs text-zinc-500">Tienda asignada</dt><dd className="text-zinc-800">{perfil.tienda}</dd></div>}
+              </dl>}
+              {error && <p role="alert" className="px-3 py-2 text-sm text-red-700">{error}</p>}
+              <button type="button" onClick={cerrarSesion} disabled={cerrando} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-brand-gold-dark hover:bg-brand-pink-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold disabled:opacity-50">{cerrando ? "Saliendo…" : "Cerrar sesión"}</button>
+            </div>}
+          </div>
 
         <button
           type="button"
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={() => { setIsOpen((open) => !open); setPerfilAbierto(false); }}
           aria-controls="mobile-navigation"
           aria-expanded={isOpen}
           aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
@@ -92,8 +137,6 @@ export function Navbar({ canManageUsers = false }: { canManageUsers?: boolean })
         </button>
         </div>
       </div>
-
-      {error && <p role="alert" className="mx-auto max-w-7xl px-4 pb-2 text-sm text-red-700">{error}</p>}
 
       {isOpen && (
         <nav id="mobile-navigation" aria-label="Navegación móvil" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-zinc-200 bg-white px-4 py-3 lg:hidden">

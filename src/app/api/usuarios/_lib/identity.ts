@@ -18,14 +18,18 @@ type AdminApi = {
 
 const admin = auth.admin as AdminApi;
 
-export async function currentUserId() {
+export async function currentUser() {
   const { data, error } = await auth.getSession();
   if (error)
     throw new UsuarioError(
       "AUTH_UNAVAILABLE",
       "No se pudo verificar la sesión de Neon Auth.",
     );
-  return data?.user?.id ?? null;
+  return data?.user ?? null;
+}
+
+export async function currentUserId() {
+  return (await currentUser())?.id ?? null;
 }
 
 export async function createIdentity(input: { email: string; name: string }) {

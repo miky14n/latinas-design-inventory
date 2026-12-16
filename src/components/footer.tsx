@@ -8,7 +8,7 @@ export function Footer() {
           Latina&apos;s Design · <span className="font-semibold text-brand-gold-dark">Inventario y operaciones</span>
         </p>
         <div className="flex items-center gap-5">
-          <Link href="/" className="font-medium text-zinc-600 transition-colors hover:text-brand-pink-dark focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-gold">
+          <Link href="/" prefetch={false} className="font-medium text-zinc-600 transition-colors hover:text-brand-pink-dark focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-gold">
             Inicio
           </Link>
         </div>

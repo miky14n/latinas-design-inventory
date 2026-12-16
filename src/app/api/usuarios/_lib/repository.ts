@@ -13,6 +13,20 @@ export type UsuarioProfile = {
 };
 export type AuthIdentityRecord = { id: string; role: string | null };
 
+export function findOwnProfile(actorId: string) {
+  return withDatabaseTransaction(async (client) => {
+    await client.query("SELECT set_config('app.usuario_id', $1, true)", [actorId]);
+    const result = await client.query<{ rol_codigo: string; rol_nombre: string; tienda_nombre: string | null }>(
+      `SELECT r.codigo AS rol_codigo, r.nombre AS rol_nombre, t.nombre AS tienda_nombre
+         FROM usuario u JOIN rol r ON r.id = u.rol_id AND r.activo
+         LEFT JOIN tienda t ON t.id = u.tienda_id
+        WHERE u.id = $1 AND u.activo`,
+      [actorId],
+    );
+    return result.rows[0] ?? null;
+  });
+}
+
 export class UsuarioQueries {
   constructor(private readonly client: PoolClient) {}
 

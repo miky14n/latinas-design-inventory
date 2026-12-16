@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import "./globals.css";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-import { requireGestionUsuarios } from "@/app/api/usuarios/_lib/service";
+import { getCurrentProfile } from "@/app/api/usuarios/_lib/service";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,15 +24,14 @@ export const metadata: Metadata = {
 
 async function OwnerAwareNavbar() {
   await connection();
-  let canManageUsers = false;
+  let perfil: Awaited<ReturnType<typeof getCurrentProfile>> = null;
   try {
-    await requireGestionUsuarios();
-    canManageUsers = true;
+    perfil = await getCurrentProfile();
   } catch {
-    canManageUsers = false;
+    perfil = null;
   }
 
-  return <Navbar canManageUsers={canManageUsers} />;
+  return <Navbar canManageUsers={perfil?.canManageUsers} perfil={perfil} />;
 }
 
 export default function RootLayout({

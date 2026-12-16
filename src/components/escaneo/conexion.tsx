@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import QRCode from "qrcode";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 export type MensajeEscaneo = {
   id: string;
@@ -15,6 +15,8 @@ export type DatosConexionEscaneo = {
   onScan: (codigo: string) => void;
   setEstado: (estado: string) => void;
   setError: (error: string) => void;
+  multiples: boolean;
+  registrarFinalizador: (fn: (() => Promise<void>) | null) => void;
 };
 
 export async function solicitarEscaneo(body: object) {
@@ -32,17 +34,22 @@ export function ConexionEscaneo({
   modalidad,
   onScan,
   onClose,
+  multiples = false,
   children,
 }: {
   modalidad: Modalidad;
   onScan: (codigo: string) => void;
   onClose: () => void;
+  multiples?: boolean;
   children: (datos: DatosConexionEscaneo) => ReactNode;
 }) {
   const [qr, setQr] = useState("");
   const [error, setError] = useState("");
   const [estado, setEstado] = useState("Preparando enlace…");
   const [direccion, setDireccion] = useState("");
+  const [finalizando, setFinalizando] = useState(false);
+  const [finalizarLecturas, setFinalizarLecturas] = useState<(() => Promise<void>) | null>(null);
+  const registrarFinalizador = useCallback((fn: (() => Promise<void>) | null) => { setFinalizarLecturas(() => fn); }, []);
   const [enlace, setEnlace] = useState<{ id: string; token: string } | null>(
     null,
   );
@@ -51,7 +58,7 @@ export function ConexionEscaneo({
     let sesionId = "";
     async function iniciar() {
       try {
-        const datos = await solicitarEscaneo({ accion: "crear", modalidad });
+        const datos = await solicitarEscaneo({ accion: "crear", modalidad, multiples });
         sesionId = datos.id;
         if (!activo) {
           await solicitarEscaneo({
@@ -64,11 +71,11 @@ export function ConexionEscaneo({
         const esLocal = ["localhost", "127.0.0.1", "[::1]"].includes(
           location.hostname,
         );
-        setDireccion(esLocal ? datos.direccionRed || "" : location.origin);
+        const origen = esLocal ? datos.direccionRed || "" : location.origin;
+        setDireccion(origen);
         setEnlace({ id: datos.id, token: datos.token });
-        setEstado(
-          "Indica una dirección accesible desde tu celular y abre el QR.",
-        );
+        setEstado("Escanea el código QR con tu celular y abre el enlace para activar la cámara.");
+        if (!origen) setError("No se pudo conectar el celular. Accede a la aplicación desde una dirección disponible para ambos dispositivos e inténtalo nuevamente.");
       } catch (error) {
         if (activo)
           setError(
@@ -88,7 +95,7 @@ export function ConexionEscaneo({
           lado: "COMPUTADORA",
         }).catch(() => {});
     };
-  }, [modalidad]);
+  }, [modalidad, multiples]);
 
   useEffect(() => {
     if (!enlace || !direccion) return;
@@ -143,21 +150,9 @@ export function ConexionEscaneo({
       <p role="status" className="text-sm text-zinc-700">
         {estado}
       </p>
-      <label className="mt-3 block text-sm font-medium text-zinc-700">
-        Dirección para el celular
-        <input
-          type="url"
-          value={direccion}
-          onChange={(event) => {
-            setQr("");
-            setDireccion(event.target.value);
-          }}
-          className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
-        />
-      </label>
       {direccion.startsWith("http://") && (
         <p className="mt-2 text-sm text-amber-800">
-          Para abrir la cámara desde el celular necesitas una dirección HTTPS.
+          Para usar la cámara del celular, abre la aplicación mediante una conexión segura (HTTPS).
         </p>
       )}
       {qr && (
@@ -175,13 +170,23 @@ export function ConexionEscaneo({
           {error}
         </p>
       )}
-      {enlace && children({ sesionId: enlace.id, onScan, setEstado, setError })}
+      {enlace && children({ sesionId: enlace.id, onScan, setEstado, setError, multiples, registrarFinalizador })}
       <button
         type="button"
-        onClick={onClose}
+        disabled={finalizando}
+        onClick={async () => {
+          setFinalizando(true);
+          try {
+            await finalizarLecturas?.();
+            onClose();
+          } catch {
+            setError("No se pudieron recuperar las últimas lecturas. Inténtalo nuevamente.");
+            setFinalizando(false);
+          }
+        }}
         className="mt-3 rounded-lg border border-zinc-300 px-3 py-2 text-sm"
       >
-        Cerrar
+        {multiples ? "Finalizar" : "Cerrar"}
       </button>
     </section>
   );
