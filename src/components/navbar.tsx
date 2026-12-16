@@ -95,14 +95,14 @@ export function Navbar({ canManageUsers = false, perfil = null }: { canManageUse
             {canManageUsers && <Link href="/admin/usuarios" aria-current={pathname.startsWith("/admin/usuarios") ? "page" : undefined} className={`rounded-lg px-3 py-2 text-sm font-medium transition ${pathname.startsWith("/admin/usuarios") ? "bg-brand-primary text-brand-pink-dark font-semibold border border-brand-primary/80 shadow-xs" : "text-zinc-700 hover:bg-brand-pink-light hover:text-brand-pink-dark"}`}>Usuarios</Link>}
           </nav>
           <div ref={perfilRef} className="relative">
-            <button ref={botonPerfil} type="button" onClick={() => { setPerfilAbierto((open) => !open); setIsOpen(false); }} aria-expanded={perfilAbierto} aria-controls="menu-cuenta" aria-label="Abrir menú de cuenta" className="flex items-center gap-2 rounded-full p-1 text-zinc-700 hover:bg-brand-pink-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
-              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-primary text-sm font-semibold text-brand-pink-dark">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
+            <button ref={botonPerfil} type="button" onClick={() => { setPerfilAbierto((open) => !open); setIsOpen(false); }} aria-expanded={perfilAbierto} aria-controls="menu-cuenta" aria-label="Abrir menú de cuenta" className="flex items-center gap-2 rounded-full p-1 text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900">
+              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-sm font-semibold text-white">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
               <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">{perfil?.nombre || "Mi cuenta"}</span>
-              <span aria-hidden="true" className="pr-1 text-xs text-brand-gold-dark">▾</span>
+              <span aria-hidden="true" className="pr-1 text-xs">▾</span>
             </button>
-            {perfilAbierto && <div id="menu-cuenta" aria-label="Cuenta" className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-brand-gold/25 bg-white p-2 shadow-lg">
-              <div className="flex items-start gap-3 rounded-lg bg-brand-cream-light p-3">
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-primary text-sm font-semibold text-brand-pink-dark">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
+            {perfilAbierto && <div id="menu-cuenta" aria-label="Cuenta" className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-2 shadow-lg">
+              <div className="flex items-start gap-3 rounded-lg bg-zinc-50 p-3">
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-sm font-semibold text-white">{perfil?.nombre.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold text-zinc-950">{perfil?.nombre || "Mi cuenta"}</p>
                   {perfil?.correo && <p className="break-all text-xs text-zinc-600">{perfil.correo}</p>}
@@ -113,7 +113,7 @@ export function Navbar({ canManageUsers = false, perfil = null }: { canManageUse
                 {perfil.tienda && <div><dt className="text-xs text-zinc-500">Tienda asignada</dt><dd className="text-zinc-800">{perfil.tienda}</dd></div>}
               </dl>}
               {error && <p role="alert" className="px-3 py-2 text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={cerrarSesion} disabled={cerrando} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-brand-gold-dark hover:bg-brand-pink-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold disabled:opacity-50">{cerrando ? "Saliendo…" : "Cerrar sesión"}</button>
+              <button type="button" onClick={cerrarSesion} disabled={cerrando} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:opacity-50">{cerrando ? "Saliendo…" : "Cerrar sesión"}</button>
             </div>}
           </div>
 
