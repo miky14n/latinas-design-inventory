@@ -44,7 +44,7 @@ export default function RootLayout({
       lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-zinc-50 font-sans text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white">
+      <body className="flex min-h-full flex-col bg-brand-cream/60 font-sans text-zinc-900 antialiased selection:bg-brand-primary selection:text-brand-pink-dark">
         <Suspense fallback={<Navbar />}>
           <OwnerAwareNavbar />
         </Suspense>
