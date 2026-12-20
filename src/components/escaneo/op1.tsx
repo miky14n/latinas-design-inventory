@@ -1,6 +1,7 @@
 "use client";
 
 import { ConexionEscaneo } from "./conexion";
+import type { ProcesarLectura } from "./camara";
 import { ConsultarEscaneo } from "./op2";
 
 export function EscanerOP1({
@@ -8,7 +9,7 @@ export function EscanerOP1({
   onClose,
   multiples = false,
 }: {
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   onClose: () => void;
   multiples?: boolean;
 }) {

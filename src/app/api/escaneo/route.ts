@@ -3,7 +3,7 @@ import { networkInterfaces } from "node:os";
 import { auth } from "@/lib/server/auth";
 import { withDatabaseTransaction } from "@/app/api/_lib/db";
 import { EscaneoError } from "./_lib/errors";
-import { cerrar, consultarMensajes, crear, guardarMensaje, movil, propietario } from "./_lib/repository";
+import { cerrar, completar, consultarMensajes, crear, guardarMensaje, lecturaRegistrada, movil, propietario } from "./_lib/repository";
 import { cursor, mensaje, texto, uuid } from "./_lib/service";
 
 export async function POST(request: Request) {
@@ -42,22 +42,28 @@ export async function POST(request: Request) {
     if (lado === "CELULAR" && !/^[a-f0-9]{64}$/.test(token)) throw new EscaneoError("Enlace inválido.");
     return await withDatabaseTransaction(async db => {
       const sesion = lado === "CELULAR" ? await movil(db, id, token) : await propietario(db, usuario, id);
-      if (accion === "consultar") {
-        if (sesion.multiples && sesion.estado !== "COMPLETADA") await db.query("UPDATE sesion_escaneo SET expira_en=now()+interval '5 minutes' WHERE id=$1", [id]);
+      if (accion === "consultar" || (accion === "finalizar" && lado === "COMPUTADORA")) {
+        const termina = accion === "finalizar";
+        if (termina && sesion.estado !== "COMPLETADA") await completar(db, id);
+        if (!termina && sesion.multiples && sesion.estado !== "COMPLETADA") await db.query("UPDATE sesion_escaneo SET expira_en=now()+interval '5 minutes' WHERE id=$1", [id]);
         const mensajes = await consultarMensajes(db, id, cursor(body.cursor), lado);
-        return NextResponse.json({ modalidad: sesion.modalidad, multiples: sesion.multiples, estado: sesion.estado, mensajes });
+        return NextResponse.json({ modalidad: sesion.modalidad, multiples: sesion.multiples, estado: termina ? "COMPLETADA" : sesion.estado, mensajes });
       }
       if (accion === "cerrar" && lado === "COMPUTADORA") {
         await cerrar(db, id);
         return NextResponse.json({ ok: true });
       }
       if (accion === "finalizar" && lado === "CELULAR" && sesion.multiples) {
-        await db.query("UPDATE sesion_escaneo SET estado='COMPLETADA',cerrada_en=now() WHERE id=$1", [id]);
+        if (sesion.estado !== "COMPLETADA") await completar(db, id);
         return NextResponse.json({ ok: true });
       }
       if (accion === "enviar") {
-        if (sesion.estado === "COMPLETADA") throw new EscaneoError("La sesión ya terminó.");
         const datos = mensaje(sesion.modalidad, lado, body.tipo, body.contenido);
+        if (datos.tipo === "CODIGO" && body.contenido.lecturaId !== undefined) {
+          const lecturaId = uuid(body.contenido.lecturaId);
+          if (await lecturaRegistrada(db, id, lecturaId, body.contenido.codigo)) return NextResponse.json({ ok: true });
+        }
+        if (sesion.estado === "COMPLETADA") throw new EscaneoError("La sesión ya terminó.");
         await guardarMensaje(db, id, lado, datos.tipo, datos.contenido, sesion.multiples);
         return NextResponse.json({ ok: true });
       }
