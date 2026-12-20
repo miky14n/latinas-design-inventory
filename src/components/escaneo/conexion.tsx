@@ -3,6 +3,7 @@
 import Image from "next/image";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AvisoEscaneo, useConfirmacionEscaneo, type ProcesarLectura } from "./camara";
 
 export type MensajeEscaneo = {
   id: string;
@@ -12,21 +13,27 @@ export type MensajeEscaneo = {
 type Modalidad = "TIEMPO_REAL" | "CONSULTAS" | "WEBRTC";
 export type DatosConexionEscaneo = {
   sesionId: string;
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   setEstado: (estado: string) => void;
   setError: (error: string) => void;
   multiples: boolean;
   registrarFinalizador: (fn: (() => Promise<void>) | null) => void;
 };
 
+export class ErrorConexionEscaneo extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 export async function solicitarEscaneo(body: object) {
   const response = await fetch("/api/escaneo", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000),
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "No se pudo conectar.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ErrorConexionEscaneo(data?.error || "No se pudo conectar.", response.status);
+  if (!data) throw new Error("No se pudo leer la respuesta.");
   return data;
 }
 
@@ -38,12 +45,13 @@ export function ConexionEscaneo({
   children,
 }: {
   modalidad: Modalidad;
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   onClose: () => void;
   multiples?: boolean;
   children: (datos: DatosConexionEscaneo) => ReactNode;
 }) {
   const [qr, setQr] = useState("");
+  const confirmacion = useConfirmacionEscaneo();
   const [error, setError] = useState("");
   const [estado, setEstado] = useState("Preparando enlace…");
   const [direccion, setDireccion] = useState("");
@@ -170,7 +178,15 @@ export function ConexionEscaneo({
           {error}
         </p>
       )}
-      {enlace && children({ sesionId: enlace.id, onScan, setEstado, setError, multiples, registrarFinalizador })}
+      {confirmacion.visible && <AvisoEscaneo onClose={confirmacion.cerrar} />}
+      {enlace && children({
+        sesionId: enlace.id, setEstado, setError, multiples, registrarFinalizador,
+        onScan: async (codigo) => {
+          const agregado = await onScan(codigo);
+          if (agregado) confirmacion.confirmar();
+          return agregado;
+        },
+      })}
       <button
         type="button"
         disabled={finalizando}

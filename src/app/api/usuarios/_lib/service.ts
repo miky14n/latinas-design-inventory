@@ -1,4 +1,5 @@
 import "server-only";
+import { rolesAdministracionCaja } from "@/app/api/ventas/caja/_lib/repository";
 import { UsuarioError } from "./errors";
 import {
   currentUserId,
@@ -20,6 +21,7 @@ export async function getCurrentProfile() {
     rol: profile?.rol_nombre ?? null,
     tienda: profile?.tienda_nombre ?? null,
     canManageUsers: profile !== null && ["DUENA", "SUPERUSUARIO"].includes(profile.rol_codigo),
+    canManageCash: profile !== null && rolesAdministracionCaja.includes(profile.rol_codigo),
   };
 }
 

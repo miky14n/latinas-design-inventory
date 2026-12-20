@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { ProcesarLectura } from "./camara";
 import {
   ConexionEscaneo,
+  ErrorConexionEscaneo,
   solicitarEscaneo,
   type DatosConexionEscaneo,
   type MensajeEscaneo,
@@ -12,6 +14,7 @@ export function ConsultarEscaneo({
   intervalo,
   sesionId,
   onScan,
+  setEstado,
   setError,
   multiples,
   registrarFinalizador,
@@ -26,23 +29,30 @@ export function ConsultarEscaneo({
     let timer: ReturnType<typeof setTimeout>;
     let cursor = "0";
     let finalizando = false;
-    let consultaPendiente: Promise<void> | null = null;
-    async function cargarMensajes(): Promise<number> {
-      const respuesta = await solicitarEscaneo({ accion: "consultar", id: sesionId, lado: "COMPUTADORA", cursor });
-      if (!activo) return 0;
+    let consultaPendiente: Promise<unknown> | null = null;
+    let reconectando = false;
+    async function cargarMensajes(accion = "consultar") {
+      const respuesta = await solicitarEscaneo({ accion, id: sesionId, lado: "COMPUTADORA", cursor });
+      if (!activo) return { cantidad: 0, completada: true };
+      if (reconectando) {
+        reconectando = false;
+        setError("");
+      }
       for (const mensaje of respuesta.mensajes as MensajeEscaneo[]) {
         cursor = mensaje.id;
-        if (mensaje.tipo === "CODIGO") onScanRef.current(mensaje.contenido.codigo);
+        if (mensaje.tipo === "CODIGO") await onScanRef.current(mensaje.contenido.codigo);
       }
-      if (respuesta.estado === "COMPLETADA" && multiples) setError("El celular finalizó el escaneo. Puedes cerrar esta conexión.");
-      return respuesta.mensajes.length;
+      const completada = respuesta.estado === "COMPLETADA";
+      if (completada && multiples && !finalizando) setEstado("El celular finalizó el escaneo.");
+      return { cantidad: respuesta.mensajes.length, completada };
     }
     registrarFinalizador(async () => {
       finalizando = true;
       clearTimeout(timer);
       try {
-        if (consultaPendiente) await consultaPendiente;
-        while (await cargarMensajes() === 30) { /* Recuperar todos los mensajes pendientes. */ }
+        await consultaPendiente?.catch(() => {});
+        let pagina = await cargarMensajes("finalizar");
+        while (pagina.cantidad === 30) pagina = await cargarMensajes();
       } catch (error) {
         finalizando = false;
         timer = setTimeout(consultar, intervalo);
@@ -51,18 +61,22 @@ export function ConsultarEscaneo({
     });
     async function consultar() {
       try {
-        consultaPendiente = cargarMensajes().then(() => {});
-        await consultaPendiente;
-        consultaPendiente = null;
+        const consulta = cargarMensajes();
+        consultaPendiente = consulta;
+        const pagina = await consulta;
         if (!activo || finalizando) return;
-        timer = setTimeout(consultar, intervalo);
+        if (!pagina.completada || pagina.cantidad === 30) {
+          timer = setTimeout(consultar, pagina.cantidad === 30 ? 0 : intervalo);
+        }
       } catch (error) {
-        if (activo)
-          setError(
-            error instanceof Error
-              ? error.message
-              : "No se pudo consultar la sesión.",
-          );
+        if (!activo || finalizando) return;
+        if (error instanceof ErrorConexionEscaneo && error.status < 500 && error.status !== 429) {
+          setError(error.message);
+          return;
+        }
+        reconectando = true;
+        setError("Se interrumpió la conexión. Reconectando…");
+        timer = setTimeout(consultar, Math.max(intervalo, 2500));
       } finally {
         consultaPendiente = null;
       }
@@ -73,7 +87,7 @@ export function ConsultarEscaneo({
       clearTimeout(timer);
       registrarFinalizador(null);
     };
-  }, [sesionId, intervalo, setError, multiples, registrarFinalizador]);
+  }, [sesionId, intervalo, setError, setEstado, multiples, registrarFinalizador]);
   return null;
 }
 
@@ -82,7 +96,7 @@ export function EscanerOP2({
   onClose,
   multiples = false,
 }: {
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   onClose: () => void;
   multiples?: boolean;
 }) {

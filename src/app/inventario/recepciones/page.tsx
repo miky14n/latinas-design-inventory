@@ -74,34 +74,38 @@ export default function Recepciones() {
         ? EscanerOP2
         : EscanerOP3;
 
-  function recibirCodigo(codigo: string) {
+  async function recibirCodigo(codigo: string) {
     if (!multiples) {
       setBuscar(codigo);
       setResultados([]);
       setEstadoBusqueda("Buscando…");
       setEscaneando(false);
       setOpcionEscaner(null);
-      return;
+      return false;
     }
     setLecturasPendientes((n) => n + 1);
-    lecturas.current = lecturas.current.then(async () => {
+    const lectura = lecturas.current.then(async () => {
       try {
         const items = await datos<Variante[]>(api + "?codigo=" + encodeURIComponent(codigo), router);
         if (items.length !== 1) {
           setEstadoBusqueda(`No se encontró una variante para el código ${codigo}.`);
-          return;
+          return false;
         }
         const variante = items[0];
         setLineas((prev) => prev.some((item) => item.id === variante.id)
           ? prev.map((item) => item.id === variante.id ? { ...item, cantidad: String(Number(item.cantidad || 0) + 1) } : item)
           : [...prev, { ...variante, cantidad: "1" }]);
         setEstadoBusqueda(`Agregado: ${descripcion(variante)}.`);
+        return true;
       } catch (e) {
         setEstadoBusqueda(e instanceof Error ? e.message : "No se pudo agregar el producto.");
+        return false;
       } finally {
         setLecturasPendientes((n) => n - 1);
       }
     });
+    lecturas.current = lectura.then(() => {});
+    return lectura;
   }
 
   useEffect(() => {

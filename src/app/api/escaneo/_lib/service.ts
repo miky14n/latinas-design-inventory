@@ -27,7 +27,7 @@ export function cursor(valor: unknown): string {
 export function mensaje(modalidad: string, lado: string, tipo: unknown, contenido: unknown) {
   const nombre = texto(tipo, 12);
   const permitidos = modalidad === "WEBRTC"
-    ? (lado === "CELULAR" ? ["RESPUESTA", "CANDIDATO"] : ["OFERTA", "CANDIDATO"])
+    ? (lado === "CELULAR" ? ["RESPUESTA", "CANDIDATO", "CODIGO"] : ["OFERTA", "CANDIDATO"])
     : (lado === "CELULAR" ? ["CODIGO"] : []);
   if (!permitidos.includes(nombre) || !contenido || typeof contenido !== "object" ||
       Array.isArray(contenido) || JSON.stringify(contenido).length > 15000) {

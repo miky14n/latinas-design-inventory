@@ -31,7 +31,7 @@ async function OwnerAwareNavbar() {
     perfil = null;
   }
 
-  return <Navbar canManageUsers={perfil?.canManageUsers} perfil={perfil} />;
+  return <Navbar canManageUsers={perfil?.canManageUsers} canManageCash={perfil?.canManageCash} perfil={perfil} />;
 }
 
 export default function RootLayout({

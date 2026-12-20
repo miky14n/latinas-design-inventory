@@ -51,8 +51,10 @@ export function AvisoEscaneo({ onClose }: { onClose: () => void }) {
   </div>;
 }
 
+export type ProcesarLectura = (codigo: string) => Promise<boolean>;
+
 type Props = {
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   onClose: () => void;
   multiples?: boolean;
 };
@@ -124,9 +126,10 @@ export function CamaraEscaneo({ onScan, onClose, multiples = false }: Props) {
           const codigo = result.getText();
           if (multiples && !confirmacion.aceptar(codigo)) return;
           received.current = true;
-          if (multiples) confirmacion.confirmar();
-          else scannerControls.stop();
-          onScan(codigo);
+          if (!multiples) scannerControls.stop();
+          void onScan(codigo).then((agregado) => {
+            if (agregado && mounted.current) confirmacion.confirmar();
+          });
         },
       );
       if ((received.current && !multiples) || !mounted.current) scanner.stop();

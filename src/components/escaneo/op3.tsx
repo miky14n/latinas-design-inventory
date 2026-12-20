@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import type { ProcesarLectura } from "./camara";
+import { ConsultarEscaneo } from "./op2";
 import {
   ConexionEscaneo,
+  ErrorConexionEscaneo,
   solicitarEscaneo,
   type DatosConexionEscaneo,
   type MensajeEscaneo,
@@ -10,20 +13,14 @@ import {
 
 function ConexionWebRTC({
   sesionId,
-  onScan,
   setEstado,
   setError,
-  multiples,
 }: DatosConexionEscaneo) {
-  const onScanRef = useRef(onScan);
-  useEffect(() => {
-    onScanRef.current = onScan;
-  }, [onScan]);
-
   useEffect(() => {
     let activo = true;
     let timer: ReturnType<typeof setTimeout>;
     let cursor = "0";
+    let reconectando = false;
     const candidatos: RTCIceCandidateInit[] = [];
     const peer = new RTCPeerConnection({
       iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -31,17 +28,6 @@ function ConexionWebRTC({
     const canal = peer.createDataChannel("codigo");
     canal.onopen = () => {
       if (activo) setEstado("Celular conectado. Escanea el código.");
-    };
-    canal.onmessage = (event) => {
-      if (
-        activo &&
-        typeof event.data === "string" &&
-        event.data.length > 0 &&
-        event.data.length <= 512
-      ) {
-        if (!multiples) activo = false;
-        onScanRef.current(event.data);
-      }
     };
     peer.onicecandidate = (event) => {
       if (event.candidate)
@@ -63,6 +49,10 @@ function ConexionWebRTC({
           cursor,
         });
         if (!activo) return;
+        if (reconectando) {
+          reconectando = false;
+          setError("");
+        }
         for (const mensaje of respuesta.mensajes as MensajeEscaneo[]) {
           cursor = mensaje.id;
           if (mensaje.tipo === "RESPUESTA") {
@@ -78,14 +68,16 @@ function ConexionWebRTC({
             else candidatos.push(mensaje.contenido);
           }
         }
-        if (activo) timer = setTimeout(consultar, 800);
+        if (activo && canal.readyState !== "open" && respuesta.estado !== "COMPLETADA") timer = setTimeout(consultar, 800);
       } catch (error) {
-        if (activo)
-          setError(
-            error instanceof Error
-              ? error.message
-              : "No se pudo consultar la sesión.",
-          );
+        if (!activo) return;
+        if (error instanceof ErrorConexionEscaneo && error.status < 500 && error.status !== 429) {
+          setError(error.message);
+          return;
+        }
+        reconectando = true;
+        setError("Se interrumpió la conexión. Reconectando…");
+        timer = setTimeout(consultar, 2500);
       }
     }
     async function iniciar() {
@@ -117,7 +109,7 @@ function ConexionWebRTC({
       clearTimeout(timer);
       peer.close();
     };
-  }, [sesionId, setEstado, setError, multiples]);
+  }, [sesionId, setEstado, setError]);
   return null;
 }
 
@@ -126,13 +118,16 @@ export function EscanerOP3({
   onClose,
   multiples = false,
 }: {
-  onScan: (codigo: string) => void;
+  onScan: ProcesarLectura;
   onClose: () => void;
   multiples?: boolean;
 }) {
   return (
     <ConexionEscaneo modalidad="WEBRTC" onScan={onScan} onClose={onClose} multiples={multiples}>
-      {(datos) => <ConexionWebRTC {...datos} />}
+      {(datos) => <>
+        <ConexionWebRTC {...datos} />
+        <ConsultarEscaneo {...datos} intervalo={800} />
+      </>}
     </ConexionEscaneo>
   );
 }

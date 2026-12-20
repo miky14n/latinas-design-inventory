@@ -78,15 +78,15 @@ export default function TraspasosPage() {
   } | null>(null);
   const [reportarDiferencias, setReportarDiferencias] = useState(false);
 
-  function recibirCodigo(codigo: string) {
+  async function recibirCodigo(codigo: string) {
     if (!multiples) {
       setBuscar(codigo);
       setEscaner(null);
-      return;
+      return false;
     }
     const almacen = origenEfectivo;
     setLecturasPendientes((n) => n + 1);
-    lecturas.current = lecturas.current.then(async () => {
+    const lectura = lecturas.current.then(async () => {
       try {
         const params = new URLSearchParams({ origen: almacen, codigo });
         const res = await fetch(`/api/inventario/traspasos?${params}`);
@@ -95,7 +95,7 @@ export default function TraspasosPage() {
         const variante = body.variantes[0];
         if (body.variantes.length !== 1) {
           setError(`No se encontró stock disponible para el código ${codigo}.`);
-          return;
+          return false;
         }
         setError("");
         setLineas((prev) => {
@@ -104,12 +104,16 @@ export default function TraspasosPage() {
           return [...prev, { variante_id: variante.id, nombre: variante.nombre, talla: variante.talla, color: variante.color, disponible: variante.disponible, cantidad: 1, buenas: 0, danadas: 0 }];
         });
         setAviso(`Leído: ${variante.nombre} · ${variante.color} · ${variante.talla}.`);
+        return true;
       } catch (e) {
         setError(e instanceof Error ? e.message : "No se pudo agregar el producto.");
+        return false;
       } finally {
         setLecturasPendientes((n) => n - 1);
       }
     });
+    lecturas.current = lectura.then(() => {});
+    return lectura;
   }
   useEffect(() => {
     let active = true;

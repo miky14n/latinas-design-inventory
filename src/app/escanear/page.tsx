@@ -6,7 +6,8 @@ import {
   FormatException,
   NotFoundException,
 } from "@zxing/library";
-import { AvisoEscaneo, crearLectorCodigos, restriccionesCamara, useConfirmacionEscaneo } from "@/components/escaneo/camara";
+import { crearLectorCodigos, restriccionesCamara, useConfirmacionEscaneo } from "@/components/escaneo/camara";
+import { ErrorConexionEscaneo, solicitarEscaneo } from "@/components/escaneo/conexion";
 import { useEffect, useRef, useState } from "react";
 
 type Mensaje = { id: string; tipo: string; contenido: Record<string, string> };
@@ -15,11 +16,12 @@ export default function Escanear() {
   const video = useRef<HTMLVideoElement>(null);
   const scanner = useRef<IScannerControls | null>(null);
   const peer = useRef<RTCPeerConnection | null>(null);
-  const canal = useRef<RTCDataChannel | null>(null);
   const credenciales = useRef({ id: "", token: "" });
   const montado = useRef(false);
   const iniciando = useRef(false);
   const bloqueado = useRef(false);
+  const cerrando = useRef(false);
+  const pendientesEnvio = useRef<{ codigo: string; lecturaId: string }[]>([]);
   const finalizada = useRef(false);
   const [modalidad, setModalidad] = useState("");
   const [mensaje, setMensaje] = useState("Conectando…");
@@ -27,7 +29,8 @@ export default function Escanear() {
   const [conectado, setConectado] = useState(false);
   const [multiples, setMultiples] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const confirmacion = useConfirmacionEscaneo();
+  const [errorEnvio, setErrorEnvio] = useState(false);
+  const { aceptar } = useConfirmacionEscaneo();
 
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
@@ -40,20 +43,31 @@ export default function Escanear() {
     let timer: ReturnType<typeof setTimeout>;
     let cursor = "0";
     const pendientes: RTCIceCandidateInit[] = [];
-    async function enviar(body: object) {
-      const res = await fetch("/api/escaneo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, token, lado: "CELULAR", ...body }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "No se pudo conectar.");
-      return data;
-    }
+    const enviar = (body: object) => solicitarEscaneo({ id, token, lado: "CELULAR", ...body });
+    let reconectando = false;
     async function consultar() {
       try {
         const result = await enviar({ accion: "consultar", cursor });
         if (!activo || finalizada.current) return;
+        if (result.estado === "COMPLETADA") {
+          if (bloqueado.current || cerrando.current) {
+            timer = setTimeout(consultar, 800);
+            return;
+          }
+          finalizada.current = true;
+          scanner.current?.stop();
+          scanner.current = null;
+          setModalidad("");
+          setErrorEnvio(false);
+          setMensaje(pendientesEnvio.current.length
+            ? "La sesión terminó con lecturas sin confirmar. Revisa la lista en la computadora."
+            : "Escaneo finalizado.");
+          return;
+        }
+        if (reconectando) {
+          reconectando = false;
+          setMensaje("Conexión recuperada.");
+        }
         setModalidad(result.modalidad);
         setMultiples(result.multiples === true);
         if (result.modalidad !== "WEBRTC") {
@@ -67,7 +81,6 @@ export default function Escanear() {
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
           });
           peer.current.ondatachannel = (e) => {
-            canal.current = e.channel;
             e.channel.onopen = () => {
               if (activo) {
                 setConectado(true);
@@ -115,9 +128,16 @@ export default function Escanear() {
         timer = setTimeout(consultar, 800);
       } catch (e) {
         if (activo && !finalizada.current) {
+          if (!(e instanceof ErrorConexionEscaneo) || e.status >= 500 || e.status === 429) {
+            if (!reconectando) setMensaje("Se interrumpió la conexión. Reconectando…");
+            reconectando = true;
+            timer = setTimeout(consultar, 2500);
+            return;
+          }
           scanner.current?.stop();
           scanner.current = null;
           setModalidad("");
+          setErrorEnvio(false);
           setMensaje(e instanceof Error ? e.message : "No se pudo conectar.");
         }
       }
@@ -130,7 +150,6 @@ export default function Escanear() {
       scanner.current?.stop();
       peer.current?.close();
       peer.current = null;
-      canal.current = null;
     };
   }, []);
 
@@ -150,7 +169,8 @@ export default function Escanear() {
       const controlesCamara = await lector.decodeFromConstraints(
         restriccionesCamara,
         video.current,
-        async (resultado, scanError, controles) => {
+        (resultado, scanError, controles) => {
+          if (!montado.current || finalizada.current || cerrando.current) return;
           if (
             scanError &&
             !(
@@ -159,6 +179,7 @@ export default function Escanear() {
               scanError instanceof FormatException
             )
           ) {
+            controles.stop();
             scanner.current = null;
             if (montado.current)
               setMensaje(
@@ -168,60 +189,17 @@ export default function Escanear() {
           }
           if (!resultado || (!multiples && leido)) return;
           const codigo = resultado.getText();
-          if (bloqueado.current) {
-            if (multiples) confirmacion.aceptar(codigo);
-            return;
-          }
-          if (multiples && !confirmacion.aceptar(codigo)) return;
+          if (multiples && !aceptar(codigo)) return;
           leido = true;
-          bloqueado.current = true;
-          if (montado.current) setEnviando(true);
           if (!multiples) {
             controles.stop();
             scanner.current = null;
           }
-          try {
-            if (modalidad === "WEBRTC") {
-              if (canal.current?.readyState !== "open")
-                throw new Error("La computadora aún no está conectada.");
-              canal.current.send(codigo);
-            } else {
-              const res = await fetch("/api/escaneo", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  ...credenciales.current,
-                  lado: "CELULAR",
-                  accion: "enviar",
-                  tipo: "CODIGO",
-                  contenido: { codigo },
-                }),
-              });
-              if (!res.ok)
-                throw new Error(
-                  "El enlace venció o no se pudo enviar el código.",
-                );
-            }
-            if (montado.current) {
-              setMensaje(multiples ? "Listo para escanear." : "Código enviado a la computadora.");
-              if (multiples) confirmacion.confirmar();
-              else {
-                finalizada.current = true;
-                setModalidad("");
-              }
-            }
-          } catch (e) {
-            if (montado.current)
-              setMensaje(
-                e instanceof Error ? e.message : "No se pudo enviar el código.",
-              );
-          } finally {
-            if (multiples) bloqueado.current = false;
-            if (montado.current) setEnviando(false);
-          }
+          pendientesEnvio.current.push({ codigo, lecturaId: crypto.randomUUID() });
+          void enviarLecturas();
         },
       );
-      if (montado.current && (!leido || multiples)) scanner.current = controlesCamara;
+      if (montado.current && !finalizada.current && (!leido || multiples)) scanner.current = controlesCamara;
       else controlesCamara.stop();
     } catch {
       if (montado.current)
@@ -232,8 +210,42 @@ export default function Escanear() {
     }
   }
 
+  async function enviarLecturas() {
+    if (bloqueado.current || finalizada.current || cerrando.current) return;
+    bloqueado.current = true;
+    setEnviando(true);
+    setErrorEnvio(false);
+    try {
+      while (montado.current && pendientesEnvio.current.length) {
+        await solicitarEscaneo({
+          ...credenciales.current,
+          lado: "CELULAR",
+          accion: "enviar",
+          tipo: "CODIGO",
+          contenido: pendientesEnvio.current[0],
+        });
+        pendientesEnvio.current.shift();
+      }
+      if (!montado.current) return;
+      setMensaje(multiples ? "Lecturas enviadas. Sigue escaneando." : "Código enviado a la computadora.");
+      if (!multiples) {
+        finalizada.current = true;
+        setModalidad("");
+      }
+    } catch {
+      if (montado.current) {
+        setErrorEnvio(true);
+        setMensaje("Hay lecturas pendientes de envío. Reintenta antes de finalizar.");
+      }
+    } finally {
+      bloqueado.current = false;
+      if (montado.current) setEnviando(false);
+    }
+  }
+
   async function finalizar() {
-    if (enviando) return;
+    if (bloqueado.current || cerrando.current || pendientesEnvio.current.length) return;
+    cerrando.current = true;
     setEnviando(true);
     try {
       const res = await fetch("/api/escaneo", {
@@ -250,6 +262,7 @@ export default function Escanear() {
     } catch (error) {
       setMensaje(error instanceof Error ? error.message : "No se pudo finalizar el escaneo.");
     } finally {
+      cerrando.current = false;
       setEnviando(false);
     }
   }
@@ -266,18 +279,18 @@ export default function Escanear() {
         playsInline
         className="aspect-[3/4] max-h-[65dvh] w-full rounded-xl bg-zinc-950 object-cover sm:aspect-video sm:max-h-none sm:object-contain"
       />
-      {confirmacion.visible && <AvisoEscaneo onClose={confirmacion.cerrar} />}
+      {errorEnvio && <button type="button" onClick={enviarLecturas} disabled={enviando} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">Reintentar envío</button>}
       {modalidad && (
         <button
           type="button"
-          disabled={abriendo || (modalidad === "WEBRTC" && !conectado)}
+          disabled={abriendo || errorEnvio || (modalidad === "WEBRTC" && !conectado)}
           onClick={abrir}
           className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
           Abrir cámara
         </button>
       )}
-      {modalidad && multiples && <button type="button" onClick={finalizar} disabled={enviando || abriendo} className="ml-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50">Finalizar</button>}
+      {modalidad && multiples && <button type="button" onClick={finalizar} disabled={enviando || abriendo || errorEnvio} className="ml-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50">Finalizar</button>}
     </main>
   );
 }
